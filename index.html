@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en-ZA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prayer journal</title>
+<meta name="claude:search" content="A private prayer journal. Save each prayer request with notes, then return to add updates and answers. Entries stay in your browser.">
+<style>
+:root{--bg:#fff;--ink:#111;--soft:#666;--line:#d6d6d6;--on:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121212;--ink:#f2f2f2;--soft:#aaa;--line:#444;--on:#121212;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121212;--ink:#f2f2f2;--soft:#aaa;--line:#444;--on:#121212;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:36rem;margin:0 auto;padding:1rem}
+section{border:1px solid var(--line);border-radius:20px;padding:1.1rem;margin-bottom:1rem}
+h2{font-size:1.4rem;margin:0 0 .5rem;padding-bottom:.75rem;border-bottom:1px solid var(--line)}
+label{display:block;margin-top:1.1rem;font-weight:700}
+small{display:block;font-weight:400;color:var(--soft)}
+input,textarea{display:block;width:100%;min-width:0;margin-top:.5rem;font:inherit;font-weight:400;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:16px;padding:.8rem 1rem}
+input{border-radius:99px;-webkit-appearance:none;appearance:none;min-height:3.2rem}
+textarea{resize:vertical;min-height:7rem}
+button{font:inherit;border:1px solid var(--line);background:transparent;color:var(--ink);padding:.5rem 1rem;border-radius:99px;margin:.75rem .5rem 0 0;cursor:pointer}
+button.main{background:var(--ink);color:var(--on)}
+article{border-bottom:1px solid var(--line);padding:.75rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
+#msg{color:var(--soft);min-height:1.5em}
+:root{--blue:#4a9fd4;--orange:#e8a04a;--red:#e10600;--green:#8dbb5a}
+body{background:color-mix(in srgb,var(--blue) 12%,var(--bg))}
+h1,h2{color:var(--blue)}
+h1{padding-bottom:.6rem;background:linear-gradient(90deg,var(--blue) 25%,var(--orange) 0 50%,var(--red) 0 75%,var(--green) 0) bottom/100% 6px no-repeat}
+section{background:var(--bg);border:2px solid var(--blue);border-top-width:10px}
+main section:nth-of-type(2){border-color:var(--green)}
+main section:nth-of-type(3){border-color:var(--orange)}
+#lock{border-color:var(--green)}
+#lock h2{color:var(--green);text-align:center}
+h1{text-align:center}
+#lock input{border-color:var(--green)}
+#lock button.main{background:var(--green);border-color:var(--green)}
+input,textarea{border:2px solid var(--blue)}
+label:nth-of-type(2) textarea{border-color:var(--orange)}
+label:nth-of-type(3) textarea{border-color:var(--red)}
+label:nth-of-type(4) textarea{border-color:var(--green)}
+label:nth-of-type(6) input{border-color:var(--orange)}
+button{border:2px solid var(--orange)}
+button.main{background:var(--blue);border-color:var(--blue);color:#111}
+article{border-left:6px solid var(--green);padding-left:.75rem;margin-bottom:.75rem}
+</style>
+</head>
+<body>
+<section id="lock" style="max-width:22rem;margin:2rem auto">
+<h2>Prayer Journal</h2>
+<label><span id="ask">Enter your PIN</span><input type="password" id="pin" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+<button class="main" id="unlock">Continue</button>
+<div id="pinmsg" role="status"></div>
+</section>
+<main hidden>
+<h1>Prayer Journal</h1>
+<section>
+<h2 id="head">Prayer entry</h2>
+<label>Date<small>Date the prayer request was added</small><input type="date" id="date"></label>
+<label>Prayer request<textarea id="request" placeholder="What would you like to pray for?"></textarea></label>
+<label>Notes<textarea id="notes" placeholder="Additional thoughts or details..."></textarea></label>
+<label>Updates<textarea id="updates" placeholder="Record any developments..."></textarea></label>
+<label>Answers<textarea id="answers" placeholder="Record how this prayer was answered..."></textarea></label>
+<label>Date answered<small>Date the prayer was answered</small><input type="date" id="answeredOn"></label>
+<button class="main" id="save">Save entry</button><button id="fresh">New entry</button>
+<div id="msg" role="status"></div>
+</section>
+<button id="cog" aria-label="Settings" style="display:block;margin:0 auto 1rem;font-size:1.6rem;line-height:1.2">⚙︎</button>
+<section>
+<h2>Saved prayers</h2>
+<div id="list"></div>
+</section>
+<section>
+<h2>Backup</h2>
+<p>Copy your backup text and keep it somewhere safe. To restore, paste it below.</p>
+<textarea id="backup" aria-label="Backup text"></textarea>
+<button id="export">Copy backup</button><button id="import">Restore backup</button>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id),F=['request','notes','updates','answers','answeredOn'],N=['Prayer request','Notes','Updates','Answers','Date answered'],K='prayer-journal';
+let data=[],editing=null;
+try{data=JSON.parse(localStorage.getItem(K))||[]}catch(e){}
+function upgrade(e){if(e.request===undefined){e.request=e.requests||'';e.notes=[['Reading',e.reading],['Thanks',e.thanks],['Confession',e.confession]].filter(x=>x[1]).map(x=>x.join(': ')).join('\n')}return e}
+data.forEach(upgrade);
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+function reset(){editing=null;$('date').value=today();F.forEach(f=>$(f).value='');$('head').textContent='Prayer entry'}
+function edit(e){show(false);editing=e.id;$('date').value=e.date;F.forEach(f=>$(f).value=e[f]||'');$('head').textContent='Update prayer';say('');$('head').scrollIntoView()}
+const say=t=>$('msg').textContent=t;
+function store(){try{localStorage.setItem(K,JSON.stringify(data));return true}catch(e){say('This browser could not save. Copy your backup now.');return false}}
+function btn(text,fn){const b=document.createElement('button');b.textContent=text;b.onclick=()=>fn(b);return b}
+function draw(){
+const L=$('list');L.textContent=data.length?'':'No entries yet. Write your first one above.';
+[...data].sort((a,b)=>b.date.localeCompare(a.date)).forEach(e=>{
+const a=document.createElement('article');
+a.textContent=[e.date+(e.answers||e.answeredOn?' (answered)':''),...F.map((f,i)=>e[f]?N[i]+': '+e[f]:'').filter(Boolean)].join('\n')+'\n';
+a.append(btn('Open and update',()=>edit(e)),
+btn('Delete',b=>{if(b.textContent==='Delete'){b.textContent='Tap again to delete';return}data=data.filter(x=>x!==e);if(editing===e.id)reset();store();draw()}));
+L.append(a)})}
+$('save').onclick=()=>{
+const e={id:editing||Date.now(),date:$('date').value};
+F.forEach(f=>e[f]=$(f).value.trim());
+if(!e.date||!e.request){say('Add a date and a prayer request first.');return}
+const i=data.findIndex(x=>x.id===e.id);if(i<0)data.push(e);else data[i]=e;
+if(store()){reset();say('Entry saved.')}draw()};
+$('fresh').onclick=()=>{reset();say('')};
+$('export').onclick=()=>{const t=$('backup');t.value=JSON.stringify(data);t.select();try{navigator.clipboard.writeText(t.value).catch(()=>{})}catch(e){}say('Backup is in the box below. Copy it if it was not copied for you.')};
+$('import').onclick=()=>{try{const x=JSON.parse($('backup').value);if(!Array.isArray(x))throw 0;
+x.forEach(e=>{if(e&&typeof e.date==='string'&&!data.some(o=>o.id===e.id))data.push(upgrade(e))});store();draw();say('Backup restored.')}catch(e){say('That is not a valid backup. Paste the full text.')}};
+reset();draw();
+const PK='prayer-journal-pin',main=document.querySelector('main');
+let saved=null,first=null;
+try{saved=localStorage.getItem(PK)}catch(e){}
+function locked(){show(false);$('lock').hidden=false;main.hidden=true;$('pin').value='';$('ask').textContent=saved?'Enter your PIN':'Choose a 4-digit PIN'}
+function open_(){$('lock').hidden=true;main.hidden=false;$('pin').value='';$('pinmsg').textContent=''}
+$('unlock').onclick=()=>{const v=$('pin').value,m=t=>{$('pinmsg').textContent=t;$('pin').value=''};
+if(!/^\d{4}$/.test(v))return m('Enter exactly 4 digits.');
+if(saved){v===saved?open_():m('Wrong PIN. Try again.');return}
+if(!first){first=v;$('ask').textContent='Enter the PIN again';return m('')}
+if(v!==first){first=null;$('ask').textContent='Choose a 4-digit PIN';return m('The PINs did not match. Start again.')}
+saved=v;try{localStorage.setItem(PK,v)}catch(e){}open_()};
+$('pin').onkeydown=e=>{if(e.key==='Enter')$('unlock').click()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&saved)locked()});
+function show(settings){
+document.querySelectorAll('main section').forEach((s,i)=>s.hidden=settings?i===0:i>0);
+const c=$('cog');c.textContent=settings?'Back':'⚙︎';c.setAttribute('aria-label',settings?'Back to journal':'Settings')}
+$('cog').onclick=()=>show($('cog').textContent!=='Back');
+locked();
+</script>
+</body>
+</html>
